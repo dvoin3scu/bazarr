@@ -50,12 +50,12 @@ jobs:
 
       - name: Check that the container starts
         run: |
-          docker run -d --name t image
+          docker run -d --name smoke image
           for i in $(seq 1 40); do
-            docker exec t curl -sf http://localhost:6767/_supervisor/status | grep -q '"running"' && exit 0
+            docker exec smoke curl -sf http://localhost:6767/_supervisor/status | grep -q '"running"' && exit 0
             sleep 5
           done
-          docker logs t | tail -50; exit 1
+          docker logs smoke | tail -50; exit 1
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
