@@ -181,3 +181,18 @@ def test_the_module_does_not_reach_for_the_old_services_or_the_database():
             for module in modules:
                 assert not module.startswith(forbidden), (name, module)
                 assert not module.startswith(".."), (name, module)
+
+
+@pytest.mark.parametrize("code", ["pt", "por"])
+def test_portuguese_keeps_its_region_whatever_the_language_table_calls_it(code):
+    from subtitles.tools.translate.runtime.request import normalize_language
+
+    spec = normalize_language(code, "Portuguese")
+    assert (spec.code, spec.name) == ("pt-PT", "Portuguese (Portugal)")
+
+
+def test_other_languages_keep_the_name_the_caller_gave():
+    from subtitles.tools.translate.runtime.request import normalize_language
+
+    assert normalize_language("pb", "Brazilian").name == "Brazilian"
+    assert normalize_language("fr", "Francais").name == "Francais"

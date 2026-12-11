@@ -163,6 +163,10 @@ def normalize_language(code: str, name: str | None = None) -> LanguageSpec:
     known = _BAZARR_CODES.get(text.lower())
     if known is not None:
         tag, default_name, script = known
+        if tag == "pt-PT":
+            # Fork (dvoin3scu): Bazarr's language table calls it just "Portuguese" and that name, not the
+            # tag, is what reaches the engine's prompt, so models answer in Brazilian Portuguese.
+            name = None
         language = tag.split("-")[0]
         script = script or _DEFAULT_SCRIPT.get(language)
         return LanguageSpec(tag, name or default_name, script, _is_rtl(language, script), original)
