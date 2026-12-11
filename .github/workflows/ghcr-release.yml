@@ -1,0 +1,70 @@
+name: GHCR release
+
+# Publishes ghcr.io/<owner>/bazarr:<release tag>: upstream's image of the same release with this fork's
+# patched request.py. Runs on the fork only.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  # Must match the upstream release this branch is based on.
+  BAZARR_VERSION: 2.8.0
+  FILE: bazarr/subtitles/tools/translate/runtime/request.py
+
+jobs:
+  image:
+    if: github.repository_owner != 'LavX'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check that only the patch differs from the upstream image
+        run: |
+          docker run --rm --entrypoint cat "ghcr.io/lavx/bazarr:${BAZARR_VERSION}" "/app/bazarr/${FILE}" > /tmp/upstream.py
+          git apply -R --include="${FILE}" .github/ghcr/pt-pt-language-name.patch
+          cmp "${FILE}" /tmp/upstream.py
+          git checkout -- "${FILE}"
+
+      - name: Build
+        run: |
+          docker build --platform linux/amd64 --build-arg "BAZARR_VERSION=${BAZARR_VERSION}" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            -f .github/ghcr/Dockerfile -t image .
+
+      - name: Check the language name in the image
+        run: |
+          docker run --rm --entrypoint python -w /app/bazarr/bazarr/subtitles/tools/translate/runtime image -c "
+          import importlib.util, sys
+          spec = importlib.util.spec_from_file_location('request', 'request.py')
+          m = importlib.util.module_from_spec(spec); sys.modules['request'] = m; spec.loader.exec_module(m)
+          pt, pb = m.normalize_language('pt', 'Portuguese'), m.normalize_language('pb', 'Portuguese (Brazil)')
+          assert (pt.code, pt.name) == ('pt-PT', 'Portuguese (Portugal)'), pt
+          assert (pb.code, pb.name) == ('pt-BR', 'Portuguese (Brazil)'), pb
+          print(pt, pb)"
+
+      - name: Check that the container starts
+        run: |
+          docker run -d --name t image
+          for i in $(seq 1 40); do
+            docker exec t curl -sf http://localhost:6767/_supervisor/status | grep -q '"running"' && exit 0
+            sleep 5
+          done
+          docker logs t | tail -50; exit 1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        run: |
+          TAG="ghcr.io/${{ github.repository_owner }}/bazarr:${{ github.event.release.tag_name }}"
+          docker tag image "$TAG" && docker push "$TAG"
